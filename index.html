@@ -163,7 +163,20 @@
     <div class="tbl"><table style="min-width:520px"><thead><tr><th>Formato</th><th class="num">Posts</th><th class="num">Alcance</th><th class="num">Interações</th><th class="num">Salv. + compart.</th><th class="num">Taxa</th></tr></thead><tbody id="fmts"></tbody></table></div>
   </div>
 
-  <h2><span class="n">7</span>Quem segue</h2>
+  <h2><span class="n">7</span>Engajamento mês a mês</h2>
+  <p class="c" style="font-size:12.5px;color:var(--muted);margin:-4px 0 12px">As duas contas, de janeiro até hoje. Não muda com os filtros do topo. Os gráficos mostram só meses fechados; o mês em andamento aparece na tabela. Taxa é interações sobre alcance de cada post; o mês mostra a mediana dos posts publicados nele.</p>
+  <div class="grid2">
+    <div class="card"><h3>Taxa de engajamento por post</h3><p class="c">Quando o alcance por post cai, a taxa tende a subir: o post chega mais em quem já segue.</p><div class="chart"><canvas id="ch-mtaxa"></canvas></div></div>
+    <div class="card"><h3>Alcance e interações por post</h3><p class="c">Mediana do mês. Linha cheia é alcance, tracejada é interações (eixo da direita).</p><div class="chart"><canvas id="ch-mpost"></canvas></div></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="tbl"><table style="min-width:900px"><thead>
+      <tr><th style="border:0"></th><th colspan="5" style="text-align:center;color:var(--green);border-bottom:2px solid var(--green-line)">@o2.inc</th><th colspan="5" style="text-align:center;border-bottom:2px solid var(--border-2)">@pedroalbite</th></tr>
+      <tr><th>Mês</th><th class="num">Posts</th><th class="num">Taxa</th><th class="num">Inter./post</th><th class="num">Alcance/post</th><th class="num">Inter. na conta</th><th class="num">Posts</th><th class="num">Taxa</th><th class="num">Inter./post</th><th class="num">Alcance/post</th><th class="num">Inter. na conta</th></tr>
+    </thead><tbody id="mensal"></tbody></table></div>
+  </div>
+
+  <h2><span class="n">8</span>Quem segue</h2>
   <div class="grid2" id="pub"></div>
 
   </div>
@@ -278,6 +291,48 @@
     renderPosts(cur);
     renderPicos(cur, lab);
     renderPublico();
+    renderMensal();
+  }
+
+  var MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  function mensal(c){
+    var H = (D.hist.contas||{})[c]||{}, M = {};
+    Object.keys(H).forEach(function(d){ var k=d.slice(0,7); var m=M[k]=M[k]||{ps:[],inter:0,dias:0}; m.inter+=H[d].total_interactions||0; m.dias++; });
+    ((D.posts||{})[c]||[]).forEach(function(p){ var k=quandoBRT(p.data).dia.slice(0,7); if(M[k]) M[k].ps.push(p); });
+    Object.keys(M).forEach(function(k){
+      var m=M[k], ps=m.ps;
+      m.n=ps.length;
+      m.taxa=ps.length?mediana(ps.filter(function(p){return p.reach;}).map(function(p){return (p.total_interactions||0)/p.reach;})):null;
+      m.ipost=ps.length?mediana(ps.map(function(p){return p.total_interactions||0;})):null;
+      m.apost=ps.length?mediana(ps.map(function(p){return p.reach||0;})):null;
+    });
+    return M;
+  }
+  function renderMensal(){
+    var A = {o2:mensal('o2'), pedro:mensal('pedro')};
+    var ks = Object.keys(A.o2).concat(Object.keys(A.pedro)).filter(function(k,i,a){ return a.indexOf(k)===i; }).sort();
+    var hoje = diasDisponiveis().slice(-1)[0]||'';
+    var nomeMes = function(k){ var fim=new Date(Date.UTC(+k.slice(0,4), +k.slice(5,7), 0)).getUTCDate(); return MES[+k.slice(5,7)-1]+'/'+k.slice(2,4)+(hoje.slice(0,7)===k && +hoje.slice(8,10)<fim ? ' (até '+br(hoje)+')' : ''); };
+    var fechado = function(k){ var fim=new Date(Date.UTC(+k.slice(0,4), +k.slice(5,7), 0)).toISOString().slice(0,10); return hoje>=fim; };
+    var todos = ks; ks = ks.filter(fechado);
+    var lab = ks.map(function(k){ return MES[+k.slice(5,7)-1]+'/'+k.slice(2,4); });
+    var v = function(c,k,f){ var m=A[c][k]; return m&&m[f]!=null ? m[f] : null; };
+    desenha('ch-mtaxa','line',lab,[
+      {label:'@o2.inc', data:ks.map(function(k){ var x=v('o2',k,'taxa'); return x==null?null:x*100; }), borderColor:css('--green'), backgroundColor:css('--green'), tension:.25, pointRadius:3},
+      {label:'@pedroalbite', data:ks.map(function(k){ var x=v('pedro',k,'taxa'); return x==null?null:x*100; }), borderColor:css('--soft'), backgroundColor:css('--soft'), tension:.25, pointRadius:3}]);
+    var ct = charts['ch-mtaxa'];
+    ct.options.scales.y.ticks.callback = function(x){ return fmt(x,0)+'%'; };
+    ct.options.plugins.tooltip.callbacks.label = function(c){ return c.dataset.label+': '+(c.parsed.y==null?'–':fmt(c.parsed.y,1)+'%'); };
+    ct.update();
+    desenha('ch-mpost','line',lab,[
+      {label:'Alcance @o2.inc', data:ks.map(function(k){ return v('o2',k,'apost'); }), borderColor:css('--green'), backgroundColor:css('--green'), tension:.25, pointRadius:2, yAxisID:'y'},
+      {label:'Alcance @pedroalbite', data:ks.map(function(k){ return v('pedro',k,'apost'); }), borderColor:css('--soft'), backgroundColor:css('--soft'), tension:.25, pointRadius:2, yAxisID:'y'},
+      {label:'Interações @o2.inc', data:ks.map(function(k){ return v('o2',k,'ipost'); }), borderColor:css('--green'), backgroundColor:css('--green'), borderDash:[5,4], tension:.25, pointRadius:2, yAxisID:'y1'},
+      {label:'Interações @pedroalbite', data:ks.map(function(k){ return v('pedro',k,'ipost'); }), borderColor:css('--soft'), backgroundColor:css('--soft'), borderDash:[5,4], tension:.25, pointRadius:2, yAxisID:'y1'}], false, true);
+    charts['ch-mpost'].options.scales.y1.ticks.color = css('--muted'); charts['ch-mpost'].update();
+    var cel = function(c,k){ var m=A[c][k]; if(!m) return '<td class="num">–</td>'.repeat(5);
+      return '<td class="num">'+fmt(m.n)+'</td><td class="num">'+pct(m.taxa)+'</td><td class="num">'+fmt(m.ipost)+'</td><td class="num">'+fmt(m.apost)+'</td><td class="num">'+fmt(m.inter)+'</td>'; };
+    $('mensal').innerHTML = todos.slice().reverse().map(function(k){ return '<tr><td style="white-space:nowrap">'+nomeMes(k)+'</td>'+cel('o2',k)+cel('pedro',k)+'</tr>'; }).join('');
   }
 
   var PICO_ORG = 1.8, PICO_ORG_MIN = 150, PICO_CLI = 2, PICO_CLI_MIN = 4, JANELA = 28;
