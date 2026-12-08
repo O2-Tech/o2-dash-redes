@@ -71,6 +71,9 @@
   .bars span.b{height:12px;border-radius:3px;background:var(--green);display:block}
   .bars .lab{color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bars .val{text-align:right;color:var(--muted)}
+  .i{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:5px;border-radius:50%;border:1px solid var(--subtle);background:none;color:var(--muted);font:700 9.5px/1 var(--font);font-style:italic;text-transform:none;cursor:help;vertical-align:1px;padding:0}
+  .i:hover,.i:focus-visible{border-color:var(--green);color:var(--green);outline:none}
+  #tip{position:fixed;z-index:20;max-width:280px;background:var(--surface);border:1px solid var(--border-2);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:var(--soft);box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none;display:none}
   .foot{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);color:var(--subtle);font-size:12px}
   .err{background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);color:#FFC2C2;border-radius:12px;padding:14px 18px;margin-top:18px}
   .lock{max-width:440px;margin-top:22px}
@@ -172,7 +175,7 @@
   <div class="card" style="margin-top:12px">
     <div class="tbl"><table style="min-width:900px"><thead>
       <tr><th style="border:0"></th><th colspan="5" style="text-align:center;color:var(--green);border-bottom:2px solid var(--green-line)">@o2.inc</th><th colspan="5" style="text-align:center;border-bottom:2px solid var(--border-2)">@pedroalbite</th></tr>
-      <tr><th>Mês</th><th class="num">Posts</th><th class="num">Taxa</th><th class="num">Inter./post</th><th class="num">Alcance/post</th><th class="num">Inter. na conta</th><th class="num">Posts</th><th class="num">Taxa</th><th class="num">Inter./post</th><th class="num">Alcance/post</th><th class="num">Inter. na conta</th></tr>
+      <tr><th>Mês</th><th class="num">Posts<button type="button" class="i" data-tip="Quantos posts a conta publicou no mês (imagem, carrossel e reels; stories não entram)." aria-label="O que é Posts">i</button></th><th class="num">Taxa<button type="button" class="i" data-tip="Taxa de engajamento: interações do post divididas pelo alcance dele. O mês mostra a mediana dos posts publicados nele. Ex.: 5% = 5 interações a cada 100 pessoas alcançadas. Leia junto com o alcance: quando o alcance cai, a taxa costuma subir." aria-label="O que é Taxa">i</button></th><th class="num">Inter./post<button type="button" class="i" data-tip="Interações do post típico do mês (mediana): curtidas, comentários, salvamentos e compartilhamentos." aria-label="O que é Inter./post">i</button></th><th class="num">Alcance/post<button type="button" class="i" data-tip="Alcance do post típico do mês (mediana): quantas contas diferentes viram o post." aria-label="O que é Alcance/post">i</button></th><th class="num">Inter. na conta<button type="button" class="i" data-tip="Todas as interações que a conta recebeu no mês, somadas dia a dia, inclusive em posts de meses anteriores e stories." aria-label="O que é Inter. na conta">i</button></th><th class="num">Posts<button type="button" class="i" data-tip="Quantos posts a conta publicou no mês (imagem, carrossel e reels; stories não entram)." aria-label="O que é Posts">i</button></th><th class="num">Taxa<button type="button" class="i" data-tip="Taxa de engajamento: interações do post divididas pelo alcance dele. O mês mostra a mediana dos posts publicados nele. Ex.: 5% = 5 interações a cada 100 pessoas alcançadas. Leia junto com o alcance: quando o alcance cai, a taxa costuma subir." aria-label="O que é Taxa">i</button></th><th class="num">Inter./post<button type="button" class="i" data-tip="Interações do post típico do mês (mediana): curtidas, comentários, salvamentos e compartilhamentos." aria-label="O que é Inter./post">i</button></th><th class="num">Alcance/post<button type="button" class="i" data-tip="Alcance do post típico do mês (mediana): quantas contas diferentes viram o post." aria-label="O que é Alcance/post">i</button></th><th class="num">Inter. na conta<button type="button" class="i" data-tip="Todas as interações que a conta recebeu no mês, somadas dia a dia, inclusive em posts de meses anteriores e stories." aria-label="O que é Inter. na conta">i</button></th></tr>
     </thead><tbody id="mensal"></tbody></table></div>
   </div>
 
@@ -518,6 +521,24 @@
       if(guardada) tenta(guardada, false); else $('senha').focus();
     })
     .catch(function(){ $('sub').textContent=''; $('lock').hidden=true; $('sub').insertAdjacentHTML('afterend','<div class="err">Os dados ainda não estão disponíveis. Tente de novo mais tarde.</div>'); });
+})();
+</script>
+<div id="tip" role="tooltip"></div>
+<script>
+(function(){
+  var tip=document.getElementById('tip');
+  function show(b){ tip.textContent=b.getAttribute('data-tip'); tip.style.display='block';
+    var r=b.getBoundingClientRect(), w=tip.offsetWidth, h=tip.offsetHeight;
+    var x=Math.min(Math.max(8,r.left+r.width/2-w/2),window.innerWidth-w-8);
+    var y=r.top-h-8; if(y<8) y=r.bottom+8;
+    tip.style.left=x+'px'; tip.style.top=y+'px'; }
+  function hide(){ tip.style.display='none'; }
+  document.addEventListener('mouseover',function(e){ var b=e.target.closest&&e.target.closest('.i'); if(b) show(b); });
+  document.addEventListener('mouseout',function(e){ if(e.target.closest&&e.target.closest('.i')) hide(); });
+  document.addEventListener('focusin',function(e){ if(e.target.classList&&e.target.classList.contains('i')) show(e.target); });
+  document.addEventListener('focusout',hide);
+  document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('.i'); if(b){ b.focus(); show(b); } });
+  window.addEventListener('scroll',hide,true);
 })();
 </script>
 </body>
