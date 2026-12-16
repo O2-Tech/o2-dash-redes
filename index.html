@@ -55,6 +55,10 @@
   td.t{color:var(--text);max-width:360px}
   td.t a{color:var(--text);text-decoration:none} td.t a:hover,td.t a:focus-visible{color:var(--green);text-decoration:underline}
   td.num,th.num{text-align:right}
+  td.st{display:flex;gap:10px;align-items:center;min-width:150px}
+  td.st img,td.st .ph{width:36px;height:64px;object-fit:cover;border-radius:5px;background:var(--surface);flex:none}
+  td.st a{color:var(--text);text-decoration:none;font-size:12.5px} td.st a:hover,td.st a:focus-visible{color:var(--green);text-decoration:underline}
+  td.st small{display:block;color:var(--muted);font-size:11.5px}
   .chip{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:5px;padding:2px 7px;background:rgba(255,255,255,.08);white-space:nowrap}
   .chip.o2{background:var(--green-soft);color:var(--green)}
   .x{display:block;font-size:11.5px;color:var(--green);font-weight:700}
@@ -161,12 +165,27 @@
     <div class="tbl"><table><thead><tr><th>#</th><th>Post</th><th>Conta</th><th>Formato</th><th>Data</th><th class="num">Alcance</th><th class="num">Interações</th><th class="num">Salv.</th><th class="num">Compart.</th><th class="num">Taxa</th><th class="num">× mediana</th></tr></thead><tbody id="posts"></tbody></table></div>
   </div>
 
-  <h2><span class="n">6</span>O que rende por formato</h2>
+  <h2><span class="n">6</span>Stories</h2>
+  <p class="c" id="st-c" style="font-size:12.5px;color:var(--muted);margin:-4px 0 12px"></p>
+  <div class="kpis" id="st-kpis"></div>
+  <div class="grid2" style="margin-top:12px">
+    <div class="card"><h3>Visualizações de stories por dia</h3><p class="c">Soma dos stories postados em cada dia. A linha mostra quantos stories saíram (eixo da direita).</p><div class="chart"><canvas id="ch-st"></canvas></div></div>
+    <div class="card"><h3>O que o público faz no story</h3><p class="c">Soma do período. Saiu é quem fechou os stories; pulou a conta é quem arrastou para o próximo perfil.</p><div class="chart"><canvas id="ch-stnav"></canvas></div></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="row"><p class="c" style="margin:0" id="st-lista-c"></p>
+      <label style="font-size:12.5px;color:var(--muted)">Ordenar por <select id="st-ord" aria-label="Ordenar stories por">
+        <option value="data">Mais recentes</option><option value="views">Visualizações</option><option value="reach">Alcance</option><option value="saida">Menor saída</option>
+      </select></label></div>
+    <div class="tbl"><table style="min-width:900px"><thead><tr><th>Story</th><th>Conta</th><th>Data</th><th class="num">Visualiz.</th><th class="num">Alcance</th><th class="num">Respostas</th><th class="num">Compart.</th><th class="num">Visitas ao perfil</th><th class="num">Avançou</th><th class="num">Saiu<button type="button" class="i" data-tip="Quem fechou os stories neste story, dividido pelo alcance dele. Quanto menor, mais o story segurou a atenção." aria-label="O que é Saiu">i</button></th></tr></thead><tbody id="st-lista"></tbody></table></div>
+  </div>
+
+  <h2><span class="n">7</span>O que rende por formato</h2>
   <div class="card"><p class="c">Mediana por post no período.</p>
     <div class="tbl"><table style="min-width:520px"><thead><tr><th>Formato</th><th class="num">Posts</th><th class="num">Alcance</th><th class="num">Interações</th><th class="num">Salv. + compart.</th><th class="num">Taxa</th></tr></thead><tbody id="fmts"></tbody></table></div>
   </div>
 
-  <h2><span class="n">7</span>Engajamento mês a mês</h2>
+  <h2><span class="n">8</span>Engajamento mês a mês</h2>
   <p class="c" style="font-size:12.5px;color:var(--muted);margin:-4px 0 12px">As duas contas, de janeiro até hoje. Não muda com os filtros do topo. Os gráficos mostram só meses fechados; o mês em andamento aparece na tabela. Taxa é interações sobre alcance de cada post; o mês mostra a mediana dos posts publicados nele.</p>
   <div class="grid2">
     <div class="card"><h3>Taxa de engajamento por post</h3><p class="c">Quando o alcance por post cai, a taxa tende a subir: o post chega mais em quem já segue.</p><div class="chart"><canvas id="ch-mtaxa"></canvas></div></div>
@@ -179,7 +198,7 @@
     </thead><tbody id="mensal"></tbody></table></div>
   </div>
 
-  <h2><span class="n">8</span>Quem segue</h2>
+  <h2><span class="n">9</span>Quem segue</h2>
   <div class="grid2" id="pub"></div>
 
   </div>
@@ -292,6 +311,7 @@
       {label:'Cliques no link', data:S.map(function(x){return x.website_clicks;}), borderColor:css('--green'), backgroundColor:css('--green'), tension:.25, pointRadius:0, yAxisID:'y1'}], false, true);
 
     renderPosts(cur);
+    renderStories(cur, prev);
     renderPicos(cur, lab);
     renderPublico();
     renderMensal();
@@ -436,6 +456,63 @@
     }).join('') || '<tr><td colspan="6">Nenhum post no período.</td></tr>';
   }
 
+  function storiesDe(ini, fim){
+    var out = [];
+    contas().forEach(function(c){ Object.values(((D.stories||{})[c])||{}).forEach(function(s){
+      var q = quandoBRT(s.data); if(q.dia>=ini && q.dia<=fim) out.push(Object.assign({conta:c, q:q}, s));
+    }); });
+    out.forEach(function(s){ var n=s.nav||{}; s.saiu=n.tap_exit||0; s.avancou=n.tap_forward||0; s.pulou=n.swipe_forward||0; s.voltou=n.tap_back||0; s.saida=s.reach?s.saiu/s.reach:null; });
+    return out;
+  }
+  function resumoSt(a){
+    var r = soma(a,'reach');
+    return {n:a.length, views:soma(a,'views'), vps:a.length?soma(a,'views')/a.length:null, aps:a.length?r/a.length:null,
+      saida:r?soma(a,'saiu')/r:null, resp:soma(a,'replies'), comp:soma(a,'shares'), vis:soma(a,'profile_visits')};
+  }
+  function renderStories(cur, prev){
+    var todos = [];
+    Object.keys(D.stories||{}).forEach(function(c){ Object.values(D.stories[c]||{}).forEach(function(s){ todos.push(quandoBRT(s.data).dia); }); });
+    todos.sort();
+    var ini = cur[0]||'0000', fim = cur[cur.length-1]||'9999';
+    var dias = cur.slice();
+    if(state.per!=='custom' && todos.length){ var d = maisDias(fim,1), ult = todos[todos.length-1]; while(d<=ult){ dias.push(d); d = maisDias(d,1); } fim = dias[dias.length-1]; }
+    var A = storiesDe(ini, fim), R = resumoSt(A);
+    var B = prev ? storiesDe(prev[0], prev[prev.length-1]) : [], Rp = B.length ? resumoSt(B) : null;
+    $('st-c').textContent = todos.length
+      ? 'O Instagram só entrega os números do story enquanto ele está no ar, então o registro começou em '+br(todos[0])+'/'+todos[0].slice(0,4)+'. O painel lê os stories no ar 4 vezes por dia e guarda o último número de cada um. Esta seção inclui hoje.'
+      : 'Os stories começam a aparecer depois da próxima coleta. O Instagram só entrega os números enquanto o story está no ar, então não há dados de antes.';
+    var saidaD = function(a,b){ if(a==null||b==null) return '<div class="d flat">sem comparação</div>'; var v=(a-b)*100; var cls=v<-0.05?'up':(v>0.05?'down':'flat'); return '<div class="d '+cls+'">'+(v>=0?'▲ +':'▼ ')+fmt(v,1)+' p.p. vs comparação</div>'; };
+    var k = [
+      ['Stories publicados', fmt(R.n), delta(R.n, Rp?Rp.n:null), fmt(R.views)+' visualizações no total'],
+      ['Visualizações por story', fmt(R.vps), delta(R.vps, Rp?Rp.vps:null), 'Média do período'],
+      ['Alcance por story', fmt(R.aps), delta(R.aps, Rp?Rp.aps:null), 'Contas diferentes que viram, em média'],
+      ['Saída', pct(R.saida), saidaD(R.saida, Rp?Rp.saida:null), fmt(R.resp)+' respostas · '+fmt(R.comp)+' compart. · '+fmt(R.vis)+' visitas ao perfil']
+    ];
+    $('st-kpis').innerHTML = k.map(function(x){ return '<div class="kpi"><div class="l">'+x[0]+'</div><div class="v">'+x[1]+'</div>'+x[2]+'<div class="h">'+x[3]+'</div></div>'; }).join('');
+
+    var porDia = {}; A.forEach(function(s){ var p = porDia[s.q.dia] = porDia[s.q.dia]||{v:0,n:0}; p.v += s.views||0; p.n++; });
+    desenha('ch-st','bar',dias.map(br),[
+      {type:'line', label:'Stories no dia', data:dias.map(function(d){ return porDia[d]?porDia[d].n:0; }), borderColor:css('--soft'), backgroundColor:css('--soft'), tension:.25, pointRadius:0, yAxisID:'y1', order:0},
+      {label:'Visualizações', data:dias.map(function(d){ return porDia[d]?porDia[d].v:0; }), backgroundColor:css('--green'), yAxisID:'y', order:1}], false, true);
+    charts['ch-st'].options.scales.y1.ticks.color = css('--soft'); charts['ch-st'].options.scales.y1.ticks.precision = 0; charts['ch-st'].update();
+    desenha('ch-stnav','bar',['Avançou','Voltou','Saiu','Pulou a conta'],[
+      {label:'Ações', data:[soma(A,'avancou'), soma(A,'voltou'), soma(A,'saiu'), soma(A,'pulou')], backgroundColor:[css('--green'), css('--gray'), css('--red'), css('--soft')]}]);
+    charts['ch-stnav'].options.plugins.legend.display = false; charts['ch-stnav'].options.interaction.mode = 'nearest'; charts['ch-stnav'].update();
+
+    var o = $('st-ord').value;
+    A.sort(function(a,b){
+      if(o==='data') return (b.q.dia+b.q.hora).localeCompare(a.q.dia+a.q.hora);
+      if(o==='saida') return (a.saida==null?9:a.saida)-(b.saida==null?9:b.saida);
+      return (b[o]||0)-(a[o]||0);
+    });
+    $('st-lista-c').textContent = A.length ? (A.length+' stories no período. Mediana de '+fmt(mediana(A.map(function(s){return s.views||0;})))+' visualizações por story.') : 'Nenhum story registrado no período.';
+    $('st-lista').innerHTML = A.slice(0,60).map(function(s){
+      var img = s.mini ? '<img src="'+s.mini+'" alt="" loading="lazy">' : '<span class="ph"></span>';
+      var tit = s.link ? '<a href="'+s.link+'" target="_blank" rel="noopener">'+s.tipo+'</a>' : s.tipo;
+      return '<tr><td class="st">'+img+'<span>'+tit+'<small>'+s.q.hora+'</small></span></td><td><span class="chip '+(s.conta==='o2'?'o2':'')+'">'+NOME[s.conta]+'</span></td><td>'+br(s.q.dia)+'</td><td class="num">'+fmt(s.views)+'</td><td class="num">'+fmt(s.reach)+'</td><td class="num">'+fmt(s.replies)+'</td><td class="num">'+fmt(s.shares)+'</td><td class="num">'+fmt(s.profile_visits)+'</td><td class="num">'+fmt(s.avancou)+'</td><td class="num">'+pct(s.saida)+'</td></tr>';
+    }).join('') || '<tr><td colspan="10">Nenhum story registrado no período.</td></tr>';
+  }
+
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
   function renderPublico(){
@@ -466,6 +543,7 @@
   $('c-modo').addEventListener('change', function(){ state.cmp=this.value; $('c-datas').hidden = this.value!=='datas'; render(); });
   ['c-de','c-ate'].forEach(function(id){ $(id).addEventListener('change', function(){ state.cde=$('c-de').value||null; state.cate=$('c-ate').value||null; render(); }); });
   $('ord').addEventListener('change', function(){ state.ord=this.value; render(); });
+  $('st-ord').addEventListener('change', function(){ render(); });
 
   function abrir(pac, senha){
     var b64 = function(x){ return Uint8Array.from(atob(x), function(c){ return c.charCodeAt(0); }); };
@@ -493,7 +571,7 @@
     if(cal){ calendario(); $('views').scrollIntoView({block:'start'}); }
   });
   function mostrar(d){
-    D.hist=d.hist; D.posts=d.posts; D.publico=d.publico;
+    D.hist=d.hist; D.posts=d.posts; D.publico=d.publico; D.stories=d.stories||{};
     $('lock').hidden = true; $('conteudo').hidden = false; $('views').hidden = false;
     if(location.hash === '#calendario') $('views').querySelector('[data-v="calendario"]').click();
     var ds = Object.keys((D.hist.contas||{}).o2||{}).sort();

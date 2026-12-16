@@ -3,6 +3,7 @@
 Uso:
   python coletar.py            coleta os dias que faltam (até ontem) e atualiza posts e público
   python coletar.py --dias 90  refaz os últimos 90 dias
+  python coletar.py --stories  só os stories no ar (o Instagram apaga a métrica 24 h depois do post)
 
 Precisa da variável META_TOKEN (token de usuário do sistema da Meta com instagram_manage_insights).
 Grava em data/historico.json, data/posts.json e data/publico.json (só no computador, fora do Git).
@@ -29,6 +30,7 @@ DATA = Path(__file__).parent / "data"
 BRT = dt.timezone(dt.timedelta(hours=-3))
 DIA_METRICAS = "reach,views,accounts_engaged,total_interactions,profile_views,website_clicks"
 POST_METRICAS = "reach,views,saved,shares,total_interactions,likes,comments"
+STORY_METRICAS = "reach,views,replies,shares,total_interactions,follows,profile_visits"
 ITERACOES = 310000
 
 
@@ -138,6 +140,55 @@ def posts_conta(ig: str, desde: dt.date) -> list[dict]:
             return posts
 
 
+def miniatura(url: str) -> str | None:
+    try:
+        from PIL import Image
+        import io
+        with urllib.request.urlopen(url, timeout=60) as r:
+            img = Image.open(io.BytesIO(r.read())).convert("RGB")
+        img.thumbnail((108, 192))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=62, optimize=True)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    except Exception as e:
+        print("miniatura falhou:", str(e)[:120])
+        return None
+
+
+def stories_conta(ig: str, guardados: dict) -> None:
+    """Stories só têm métrica enquanto estão no ar (24 h): grava o retrato mais recente de cada um."""
+    r = chamar(f"{ig}/stories", fields="id,timestamp,media_type,media_url,thumbnail_url,permalink", limit=50)
+    agora = dt.datetime.now(BRT).strftime("%Y-%m-%d %H:%M")
+    for m in r.get("data", []):
+        s = guardados.setdefault(m["id"], {"id": m["id"], "data": m["timestamp"],
+                                           "tipo": "Vídeo" if m.get("media_type") == "VIDEO" else "Imagem"})
+        if m.get("permalink"):
+            s["link"] = m["permalink"]
+        try:
+            ins = chamar(f"{m['id']}/insights", metric=STORY_METRICAS)
+            for x in ins.get("data", []):
+                s[x["name"]] = max(s.get(x["name"]) or 0, x["values"][0]["value"])
+            nav = chamar(f"{m['id']}/insights", metric="navigation", breakdown="story_navigation_action_type")
+            res = nav["data"][0].get("total_value", {}).get("breakdowns", [{}])[0].get("results", [])
+            antes = s.get("nav") or {}
+            s["nav"] = {x["dimension_values"][0]: max(antes.get(x["dimension_values"][0], 0), x["value"]) for x in res}
+            s["capturado"] = agora
+        except RuntimeError as e:
+            print("story", m["id"], "sem métrica:", str(e)[:160])
+        if not s.get("mini"):
+            url = m.get("thumbnail_url") or m.get("media_url")
+            if url:
+                s["mini"] = miniatura(url)
+
+
+def coletar_stories(stories: dict) -> None:
+    for nome, ig in CONTAS.items():
+        guardados = stories.setdefault(nome, {})
+        antes = len(guardados)
+        stories_conta(ig, guardados)
+        print(nome, "stories:", len(guardados) - antes, "novos,", len(guardados), "no total")
+
+
 def publico_conta(ig: str) -> dict:
     out = {}
     for bd in ("age", "gender", "city"):
@@ -152,6 +203,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dias", type=int, default=0, help="refazer os últimos N dias")
     ap.add_argument("--desde", help="coletar a partir desta data (AAAA-MM-DD), só os dias que faltam")
+    ap.add_argument("--stories", action="store_true", help="só os stories no ar (rodadas extras do dia)")
     args = ap.parse_args()
     hoje = dt.datetime.now(BRT).date()
     ontem = hoje - dt.timedelta(days=1)
@@ -159,12 +211,26 @@ def main() -> None:
     hist = ler("historico.json", None)
     posts_db = ler("posts.json", {})
     publico = ler("publico.json", {})
+    stories = ler("stories.json", None)
     if hist is None and senha and (DATA / "painel.enc").exists():
         try:
             pac = decifrar(json.loads((DATA / "painel.enc").read_text(encoding="utf-8")), senha)
             hist, posts_db, publico = pac["hist"], pac["posts"], pac["publico"]
+            if stories is None:
+                stories = pac.get("stories")
         except Exception:
             print("painel.enc não abriu com a senha atual: recomeçando o histórico")
+    stories = stories or {}
+
+    if args.stories:
+        if hist is None:
+            raise SystemExit("sem painel.enc legível: rode a coleta completa antes da de stories")
+        coletar_stories(stories)
+        gravar("stories.json", stories)
+        if senha:
+            gravar("painel.enc", cifrar({"hist": hist, "posts": posts_db, "publico": publico, "stories": stories}, senha))
+        print("ok stories")
+        return
     if hist is None:
         hist = {"contas": {k: {} for k in CONTAS}, "seguidores": {k: {} for k in CONTAS}}
         if not args.desde and not args.dias:
@@ -195,12 +261,14 @@ def main() -> None:
         if hoje.weekday() == 0 or nome not in publico:
             publico[nome] = {"data": hoje.isoformat(), **publico_conta(ig)}
 
+    coletar_stories(stories)
     hist["atualizado"] = dt.datetime.now(BRT).strftime("%d/%m/%Y %H:%M")
     gravar("historico.json", hist)
     gravar("posts.json", posts_db)
     gravar("publico.json", publico)
+    gravar("stories.json", stories)
     if senha:
-        gravar("painel.enc", cifrar({"hist": hist, "posts": posts_db, "publico": publico}, senha))
+        gravar("painel.enc", cifrar({"hist": hist, "posts": posts_db, "publico": publico, "stories": stories}, senha))
     print("ok", hist["atualizado"])
 
 
